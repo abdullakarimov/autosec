@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "autosec": {
+      "type": "local",
+      "command": "python",
+      "args": ["-m", "autosec.mcp_server"],
+      "tools": ["*"],
+      "env": {}
+    }
+  }
+}

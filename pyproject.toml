@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autosec"
+version = "0.1.0"
+description = "Autonomous application security testing agent, driven by GitHub Copilot CLI via MCP."
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.2.0",
+    "playwright>=1.47.0",
+    "paramiko>=3.4.0",
+    "PyYAML>=6.0",
+    "pydantic>=2.6",
+]
+
+[project.scripts]
+autosec-mcp = "autosec.mcp_server:main"
+autosec-report = "autosec.reporting.report:main"
+
+[tool.setuptools]
+packages = ["autosec", "autosec.executors", "autosec.reporting"]
+
+[tool.setuptools.package-data]
+autosec = ["prompts/*.md"]

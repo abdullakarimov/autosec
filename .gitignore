@@ -1,0 +1,31 @@
+# --- Secrets & engagement data (NEVER commit) ---
+engagements/**/runs/
+engagements/**/last-session.md
+engagements/**/secrets*
+engagements/**/*.secret.yaml
+engagements/**/evidence/
+*.env
+.env
+secrets.yaml
+
+# Keep the example engagement, ignore all real ones by default.
+# Un-ignore an engagement folder explicitly if you intend to commit its (secret-free) config.
+engagements/*
+!engagements/.gitkeep
+!engagements/example.yaml
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# --- Playwright / browsers ---
+.playwright/
+screenshots/
+
+# --- OS ---
+.DS_Store

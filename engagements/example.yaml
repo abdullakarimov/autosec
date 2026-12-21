@@ -1,0 +1,40 @@
+# Example engagement config. Copy to engagements/<name>/engagement.yaml and edit.
+# Secrets use indirection so this file stays safe to commit:
+#   env:VAR_NAME   -> read from environment variable VAR_NAME
+#   file:/path     -> read (and strip) from a file
+# Prefer env: for passwords. Real engagement folders are git-ignored by default.
+
+engagement: example
+
+target:
+  type: web                       # web | desktop
+  base_url: https://juice-shop.test.local
+  # desktop only:
+  # binaries_dir: C:\engagements\someapp\build
+
+scope:
+  allowed_hosts:                  # fnmatch patterns; only these may be touched
+    - juice-shop.test.local
+    - "*.juice-shop.test.local"
+  out_of_scope: []                # patterns here are always refused
+
+test_accounts:
+  - id: user1
+    username: tester1@example.com
+    password: env:AUTOSEC_USER1_PW
+    role: customer
+  - id: admin1
+    username: admin@example.com
+    password: env:AUTOSEC_ADMIN1_PW
+    role: admin
+
+kali:
+  host: 192.168.56.10             # the Hyper-V Kali VM, reachable from the Windows host
+  port: 22
+  user: kali
+  key_file: ~/.ssh/kali_id        # preferred; or use password below
+  # password: env:AUTOSEC_KALI_PW
+
+limits:
+  max_steps: 200
+  max_minutes: 60
