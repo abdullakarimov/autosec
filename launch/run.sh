@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Launch an autonomous autosec run driven by GitHub Copilot CLI.
-# (Dev/parity launcher for macOS/Linux; the primary runtime is Windows run.ps1.)
+# Launch an autonomous autosec run via the GitHub Copilot CLI (optional path).
+# Best for terminal-only workflows (kali, desktop). The web workflow is best run
+# in VS Code agent mode (built-in browser); the Copilot CLI has no browser.
+# (Dev/parity launcher for macOS/Linux; see run.ps1 for Windows.)
 #
-#   ./launch/run.sh example web
 #   ./launch/run.sh kapitalbank kali
 #   ./launch/run.sh someapp desktop --yolo
 set -euo pipefail
@@ -38,7 +39,7 @@ ARGS=(-p "$PROMPT" --output-format json --share "$SHARE")
 if [ "$YOLO" = "--yolo" ]; then
   ARGS+=(--allow-all-tools)
 else
-  ARGS+=(--allow-tool autosec)
+  ARGS+=(--allow-tool 'shell(python:*)')
 fi
 
 copilot "${ARGS[@]}"

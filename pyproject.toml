@@ -4,20 +4,26 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "autosec"
-version = "0.1.0"
-description = "Autonomous application security testing agent, driven by GitHub Copilot CLI via MCP."
+version = "0.2.0"
+description = "Autonomous application security testing agent: VS Code Copilot built-in browser + a thin guardrailed CLI."
 requires-python = ">=3.10"
+# Core deps are light and 3.14-friendly. The browser path uses VS Code's built-in
+# browser tools (no Python browser needed), so playwright is an optional extra.
 dependencies = [
-    "mcp>=1.2.0",
-    "playwright>=1.47.0",
-    "paramiko>=3.4.0",
+    "paramiko>=3.5",
     "PyYAML>=6.0",
-    "pydantic>=2.6",
+    "pydantic>=2.12",
 ]
 
+[project.optional-dependencies]
+# Only needed for the optional fallbacks:
+mcp = ["mcp>=1.2.0"]            # drive via an MCP server instead of the CLI
+browser = ["playwright>=1.49"]  # Python-driven browser (e.g. Edge via channel="msedge")
+
 [project.scripts]
-autosec-mcp = "autosec.mcp_server:main"
+autosec = "autosec.cli:main"
 autosec-report = "autosec.reporting.report:main"
+autosec-mcp = "autosec.mcp_server:main"
 
 [tool.setuptools]
 packages = ["autosec", "autosec.executors", "autosec.reporting"]

@@ -1,9 +1,14 @@
 <#
 .SYNOPSIS
-  Launch an autonomous autosec run driven by GitHub Copilot CLI.
+  Launch an autonomous autosec run via the GitHub Copilot CLI (optional path).
+
+.DESCRIPTION
+  This is the Copilot-CLI launcher, best for the terminal-only workflows (kali,
+  desktop), where the agent calls `python -m autosec ...`. The *web* workflow is
+  best run in VS Code agent mode, whose built-in browser tools drive the browser
+  (the Copilot CLI has no browser). See the README.
 
 .EXAMPLE
-  ./launch/run.ps1 -Engagement example -Workflow web
   ./launch/run.ps1 -Engagement kapitalbank -Workflow kali
   ./launch/run.ps1 -Engagement someapp -Workflow desktop -Yolo
 #>
@@ -40,10 +45,10 @@ $copilotArgs = @('-p', $prompt, '--output-format', 'json', '--share', $share)
 if ($Yolo) {
   $copilotArgs += '--allow-all-tools'
 } else {
-  # Scope permissions to the autosec MCP server. If your Copilot CLI version
-  # uses different allow-tool syntax for MCP tools, run `copilot --help` and
-  # adjust, or use -Yolo.
-  $copilotArgs += @('--allow-tool', 'autosec')
+  # The agent drives everything through `python -m autosec ...`, so allow the
+  # python shell tool. Adjust the allow-tool syntax to your Copilot CLI version
+  # (`copilot --help`) or use -Yolo.
+  $copilotArgs += @('--allow-tool', 'shell(python:*)')
 }
 
 copilot @copilotArgs

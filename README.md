@@ -1,79 +1,60 @@
 # autosec
 
-Autonomous application security testing agent — **driven by GitHub Copilot CLI**.
+Autonomous application security testing agent that automates the iterative
+pentest loop — propose a probe, run it, read the output, iterate until each
+avenue is exhausted — for web apps (unauthenticated **and** authenticated) and
+desktop binaries.
 
-It automates the iterative pentest loop you otherwise run by hand: an LLM
-proposes a probe (browser-console JS, a Kali terminal command, or a binary
-static-analysis step), a safe executor runs it against the target, the output is
-captured and fed back, and the loop repeats until each avenue is exhausted — for
-web apps (unauthenticated **and** authenticated) and desktop binaries.
+## Architecture (Copilot-only, zero extra install on Windows beyond Python)
 
-## Why this design
+Your org approves **Copilot only**, third-party **MCP is disabled** by org policy,
+and installing software is a hassle. So autosec is built around what you already
+have:
 
-Your org approves **Copilot only**. GitHub Copilot CLI is the one officially
-supported, Copilot-entitled way to drive an autonomous loop programmatically
-(`-p` non-interactive mode, `--output-format json`, scoped `--allow-tool`,
-`--share` audit transcript, and **MCP** support). So:
-
-- **Copilot CLI is the brain / loop driver** — it runs the probe→observe→iterate
-  loop autonomously.
-- **autosec is an MCP tool-server** — it gives Copilot a set of *safe, scope-
-  enforced, audited* tools (browser, Kali-over-SSH, Windows/PowerShell) plus
-  finding/reporting tools. All execution and all guardrails live here, under
-  your control — not in a prompt.
-
-```
-           ┌────────────────────┐        MCP (stdio)       ┌──────────────────────┐
-  run.ps1 ─▶  GitHub Copilot CLI │◀────────────────────────▶│  autosec MCP server   │
-           │  (-p, json, --share)│   tool calls / results   │  (guardrails+audit)   │
-           └────────────────────┘                          └──────────┬───────────┘
-                                                                        │
-                     ┌──────────────────────────┬────────────────────┴───────────┐
-                     ▼                          ▼                                  ▼
-              Browser (Playwright)        Kali VM (SSH)                   Windows PowerShell
-              JS in page / network        nmap/nuclei/ffuf/…              static binary analysis
-```
-
-This keeps you provider-flexible later (any MCP-capable agent could drive the
-same tools) without breaking the Copilot-only rule today.
-
-## Layout
+- **Brain + browser: VS Code Copilot agent mode.** Its **built-in browser tools**
+  (GA July 2026) drive a real browser — `navigate`, `readPage`, console,
+  screenshots, and **`runPlaywrightCode`** for deep probes (run JS in the page,
+  read storage, capture network). These are **built into VS Code — no MCP, no
+  Playwright install** — so they route around the MCP policy block.
+- **Executors + bookkeeping: a thin `autosec` Python CLI** the agent runs in the
+  integrated terminal. It handles the things that benefit from code-level
+  **guardrails** (scope + destructive-command refusal), **secret redaction**, a
+  structured **audit log**, **findings**, and the **report**. Light dependencies,
+  Python 3.14-friendly.
 
 ```
-autosec/
-  mcp_server.py        # the MCP tool-server Copilot talks to
-  config.py            # engagement YAML (scope, test accounts, Kali)
-  guardrails.py        # scope + destructive-command enforcement
-  session.py           # per-run audit log + findings store
-  executors/
-    browser.py         # Playwright: run JS, capture console+network, login
-    kali.py            # SSH to Kali, run command sets
-    windows.py         # local PowerShell + fast binary triage
-  reporting/report.py  # findings.jsonl -> Markdown report
-  prompts/             # mission prompts: web_recon / kali_recon / desktop_static
-launch/run.ps1         # Windows launcher (primary)   ·  run.sh (dev)
-.mcp.json              # registers the autosec server for Copilot CLI
-.github/copilot-instructions.md   # standing rules for Copilot
-engagements/           # per-target configs + runs (real ones git-ignored)
+                 VS Code — Copilot agent mode
+   ┌─────────────────────────────┬───────────────────────────────┐
+   │  built-in BROWSER tools      │   integrated TERMINAL          │
+   │  navigate / readPage /       │   python -m autosec <cmd> ...  │
+   │  console / screenshot /      │   ├─ scope-check / audit        │
+   │  runPlaywrightCode (JS,      │   ├─ kali-exec  (SSH, guarded)  │
+   │  storage, network)           │   ├─ win-exec   (PowerShell)    │
+   │        ▼ web app             │   ├─ analyze-binary             │
+   │   test target                │   └─ record-finding / report    │
+   └─────────────────────────────┴───────────────────────────────┘
+                                   writes → engagements/<name>/runs/<ts>/
 ```
 
-## Prerequisites (on the Windows host)
+> **Tradeoff vs. a Python-driven browser:** when the agent uses the built-in
+> browser, autosec's code-level guardrails don't wrap the browser — scope/secret
+> enforcement there is instruction-level + VS Code's tab approval. Use the
+> optional MCP/Playwright path (below) if you need code-enforced browser rails.
 
-- **GitHub Copilot CLI** signed in with your Copilot Business entitlement
-  (`copilot --version`).
-- **Python 3.10+**.
-- Network reachability from the Windows host to the **Hyper-V Kali VM** over SSH
-  (key-based auth recommended).
+## Requirements
+
+- **VS Code + GitHub Copilot** (agent mode), with browser tools enabled
+  (`workbench.browser.enableChatTools`). No MCP required.
+- **Python 3.14** (3.10+). Per-user install from python.org avoids admin rights.
+- For the Kali workflow: SSH reachability from your machine to the Kali VM.
 
 ## Install
 
 ```bash
-pip install -e .
-python -m playwright install chromium
+pip install -e .          # core only: paramiko, PyYAML, pydantic
 ```
 
-> `.mcp.json` runs the server as `python -m autosec.mcp_server`. On macOS you may
-> need to change `"command": "python"` to `"python3"`.
+No Playwright or MCP package needed for the primary workflow.
 
 ## Configure an engagement
 
@@ -81,50 +62,53 @@ python -m playwright install chromium
 mkdir -p engagements/myapp
 cp engagements/example.yaml engagements/myapp/engagement.yaml
 # edit base_url, scope.allowed_hosts, test_accounts, kali.*
-export AUTOSEC_USER1_PW='...'      # passwords come from env, never the YAML
 ```
 
-## Run (fully autonomous)
+## Run (in VS Code agent mode — primary)
 
-```powershell
-./launch/run.ps1 -Engagement myapp -Workflow web       # browser-console loop (MVP)
-./launch/run.ps1 -Engagement myapp -Workflow kali      # terminal recon/scan loop
-./launch/run.ps1 -Engagement myapp -Workflow desktop   # binary static analysis
-```
+1. Open this repo in VS Code; make sure Copilot **agent mode** and **browser
+   tools** are on. `.github/copilot-instructions.md` gives the agent its standing
+   rules automatically.
+2. In agent mode, point it at a mission prompt (attach/paste the relevant file):
+   - `autosec/prompts/web_recon.md` — browser-console recon loop (unauth + auth)
+   - `autosec/prompts/kali_recon.md` — terminal recon/scan loop
+   - `autosec/prompts/desktop_static.md` — binary static analysis
+   Tell it the engagement name. It will run `python -m autosec ...` in the
+   terminal and drive the browser itself.
 
-The launcher sets `AUTOSEC_ENGAGEMENT`, feeds the mission prompt to Copilot, and
-scopes tool permissions to the autosec server. Add `-Yolo` to use
-`--allow-all-tools` if your Copilot version needs different allow-tool syntax.
-
-## Report
+## The `autosec` CLI (what the agent calls)
 
 ```bash
-autosec-report engagements/myapp/runs/<timestamp> -o report.md
+python -m autosec engagement      -e myapp                 # brief (no secrets)
+python -m autosec run-start        -e myapp                 # begin a run
+python -m autosec scope-check      -e myapp --url https://… # in scope?
+python -m autosec audit            -e myapp --kind browser_eval --summary "…"
+python -m autosec record-finding   -e myapp --title "…" --severity high --description "…" --evidence "…"
+python -m autosec kali-exec        -e myapp --command "nmap -sV …"
+python -m autosec win-exec         -e myapp --script "Get-ChildItem …"
+python -m autosec analyze-binary   -e myapp --path "C:\\build\\app.exe"
+python -m autosec report           -e myapp -o report.md
 ```
 
-Each run writes `engagements/<name>/runs/<ts>/` with `audit.log` (every tool
-call), `findings.jsonl`, and `evidence/`. Copilot's own transcript goes to
-`last-session.md`.
+Each prints one JSON object. Every run writes `engagements/<name>/runs/<ts>/`
+with `audit.log`, `findings.jsonl`, and `evidence/` (all git-ignored).
+
+## Optional fallbacks (kept in the repo)
+
+- **MCP server** (`autosec/mcp_server.py`, `.mcp.json`): if your org ever enables
+  MCP, `pip install "mcp>=1.2.0"` and drive the same executors as typed MCP tools.
+- **Python browser** (`autosec/executors/browser.py`): `pip install "playwright>=1.49"`
+  for a code-guardrailed browser (point it at system Edge via `channel="msedge"`
+  to avoid a Chromium download). Useful when a target is only reachable where VS
+  Code's browser can't go, or when you need code-enforced browser rails.
+- **Copilot CLI launchers** (`launch/run.ps1`, `run.sh`): terminal-only
+  (kali/desktop) runs via the Copilot CLI. The CLI has no built-in browser, so
+  web stays in VS Code agent mode.
 
 ## Safety model
 
-This tool is for **authorized** testing of your own test environments. Even so,
-the autonomous loop is fenced:
-
-- **Scope** — browser navigation and (planned) network actions are checked
-  against `scope.allowed_hosts`; out-of-scope hosts are refused.
-- **Destructive-command guardrail** — Kali/Windows executors refuse obviously
-  destructive commands (fork bombs, `rm -rf /`, `mkfs`, `format`, shutdown, …).
-- **Secret hygiene** — test-account passwords are injected server-side and never
-  reach the model or the logs; auth headers/cookies are redacted in captures.
-- **Full audit** — every action is logged; Copilot's transcript is exported.
-
-Nothing here weakens those checks; adjust scope/guardrails in config and
-`guardrails.py`.
-
-## Status & roadmap
-
-MVP: all three executors scaffolded; the **web browser-console loop is the
-fully-built path**. Kali and Windows executors run commands and triage binaries
-today; depth (tool orchestration, response-body capture, multi-account authz
-matrices, OWASP WSTG/MASTG auto-mapping, PDF report) is the next layer.
+Authorized testing of your own test environments, with rails on the autonomous
+loop: **scope** enforcement (`scope-check`, and host checks in the executors),
+**destructive-command refusal** (Kali/Windows), **secret hygiene** (auth headers
+/ cookies redacted; passwords never printed), and a **full audit log**. Adjust
+scope per engagement and patterns in `autosec/guardrails.py`.
